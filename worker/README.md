@@ -218,7 +218,11 @@ Butuh access code (token QAlity disimpan per akun di tabel D1
 `migrations/0003_testcase_import.sql` berisi tabel yang sama). Dry run hanya
 GET ke Jira (`project,issuetype,issuelinks,summary` tiket, tanpa description) dan
 `GET /api/qalitySettings` QAlity — tidak ada write. Project yang tidak
-terdaftar aktif di pengaturan QAlity ditolak. Body error QAlity/Jira tidak
+terdaftar aktif di pengaturan QAlity ditolak, kecuali project yang import-nya
+sudah dibuktikan dengan uji nyata dan dicatat di `TC_PROJECT_TERVERIFIKASI`
+(`worker.js`; saat ini PROD, id Jira `10548`). Project itu hanya dipakai bila
+tidak ada sama sekali di settings; entri yang ada tapi nonaktif tetap ditolak,
+dan id project Jira tiket wajib sama. Body error QAlity/Jira tidak
 diteruskan ke browser. `issueSummary` (judul tiket) dipakai mode banyak tiket
 di app untuk membandingkan dengan `task_name` dari AI; app tetap jalan dengan
 Worker lama tanpa field ini ("Judul Jira belum tersedia"). Mode banyak tiket

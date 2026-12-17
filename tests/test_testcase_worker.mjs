@@ -60,7 +60,9 @@ const issues = {
     link("Blocks", "outwardIssue", "CD-1000", "Synthetic dev story", "Story", "Done"),
   ] },
   "CD-5962": { project: { key: "CD", id: "10452" }, issuetype: { name: "QAlity Test" }, issuelinks: [] },
-  "PROD-77": { project: { key: "PROD", id: "10001" }, issuetype: { name: "Task" }, issuelinks: [] },
+  "PROD-77": { project: { key: "PROD", id: "10548" }, issuetype: { name: "Task" }, summary: "Synthetic PROD ticket", issuelinks: [] },
+  "PROD-78": { project: { key: "PROD", id: "99999" }, issuetype: { name: "Task" }, issuelinks: [] },
+  "CHEC-5": { project: { key: "CHEC", id: "11160" }, issuetype: { name: "Task" }, issuelinks: [] },
   "MIS-1": { project: { key: "MIS", id: "1" }, issuetype: { name: "Task" }, issuelinks: [] },
   "AB-9": { project: { key: "AB", id: "10100" }, issuetype: { name: "Story" }, issuelinks: [] },
 };
@@ -190,7 +192,7 @@ try {
   assert.equal(hist.status, 200);
   assert.deepEqual(hist.body.existing.map((x) => x.key), ["CD-5962"]);
   assert.equal(hist.body.issueSummary, "Synthetic <b>story</b> title");
-  assert.equal((await preview([single], "PROD-77")).body.issueSummary, undefined, "error tidak membawa judul");
+  assert.equal((await preview([single], "CHEC-5")).body.issueSummary, undefined, "error tidak membawa judul");
   const tanpaJudul = await preview([single], "AB-9");
   assert.equal(tanpaJudul.status, 200);
   assert.equal(tanpaJudul.body.issueSummary, "", "tiket tanpa summary → string kosong, bukan undefined");
@@ -198,10 +200,25 @@ try {
   assert.equal((await call("/testcases?issue=nope")).status, 400);
 
   // Keputusan Zack opsi A: project tanpa entri aktif di qalitySettings ditolak.
+  const chec = await preview([single], "CHEC-5");
+  assert.equal(chec.status, 400);
+  assert.match(chec.body.error, /Project CHEC belum aktif di QAlity/);
+  assert.match(chec.body.error, /Project aktif: AB, CD, MIS, PROD\./);
+  assert.deepEqual(chec.body.eligibleProjects, ["AB", "CD", "MIS", "PROD"], "project nonaktif tidak dihitung; PROD terverifikasi ikut");
+  // PROD tidak ada di settings tapi terverifikasi (probe 17 Des): boleh, projectId = id Jira.
   const prod = await preview([single], "PROD-77");
-  assert.equal(prod.status, 400);
-  assert.match(prod.body.error, /Project PROD belum aktif di QAlity/);
-  assert.deepEqual(prod.body.eligibleProjects, ["AB", "CD", "MIS"], "project nonaktif tidak dihitung");
+  assert.equal(prod.status, 200);
+  assert.deepEqual(prod.body.project, { key: "PROD", id: "10548" });
+  assert.deepEqual(prod.body.plan.map((p) => p.action), ["create"]);
+  assert.equal((await preview([single], "PROD-78")).status, 409, "PROD dengan id Jira lain → berhenti");
+  // Settings tetap menang: entri PROD yang ada tapi nonaktif → ditolak.
+  settings.PROD = { projectId: "10548", isQalityEnabled: false, isPluginEnabled: true };
+  const prodOff = await preview([single], "PROD-77");
+  assert.equal(prodOff.status, 400);
+  assert.deepEqual(prodOff.body.eligibleProjects, ["AB", "CD", "MIS"]);
+  settings.PROD = { projectId: "10548", isQalityEnabled: true, isPluginEnabled: true };
+  assert.equal((await preview([single], "PROD-77")).status, 200, "PROD aktif di settings → jalur biasa");
+  delete settings.PROD;
   assert.equal((await preview([single], "MIS-1")).status, 409, "id project QAlity ≠ Jira → berhenti");
   assert.match((await preview([single], "CD-5962")).body.error, /sendiri adalah test case QAlity/);
   assert.equal((await preview([single], "NOPE-1")).status, 404);

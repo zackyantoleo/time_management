@@ -548,7 +548,12 @@ const TC_STATUS_DIBUAT = ["created_linked", "created_unlinked", "link_unverified
 // berjudul sama di Jira sebelum membuat ulang (supaya tidak kembar).
 const TC_PENDING_BASI_MS = 10 * 60 * 1000;
 const TC_LINK_TYPE = "QAlity Test";
-const kunciJudulTc = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+// Project yang tidak muncul di GET /api/qalitySettings tetapi import-nya sudah
+// terbukti dengan uji nyata. Key → id project Jira (wajib sama dengan tiket).
+// Settings tetap menang: entri yang ada tapi nonaktif tetap ditolak.
+// PROD: probe 17 Des 2026 → PROD-2313 (QAlity Test, 2 step terbaca balik persis).
+const TC_PROJECT_TERVERIFIKASI = { PROD: "10548" };
+const kunciJudulTc =(s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
 // Body klien → case ter-normalisasi + error per case/batch, bentuknya sama
 // dengan validateTestCases di browser ({ errors, cases: [{ errors }] }).
@@ -1495,16 +1500,21 @@ async function tangani(request, env) {
           return { res: json({ error: t.key + " sendiri adalah test case QAlity — buka task tiket story/bug yang mau diuji." }, 400) };
         }
         // Keputusan Zack (opsi A): hanya project yang terdaftar aktif di
-        // pengaturan QAlity token ini; createmeta saja tidak cukup (PROD/CHEC/PROM).
+        // pengaturan QAlity token ini; createmeta saja tidak cukup (CHEC/PROM).
+        // Tambahan: project yang tidak ada di settings tapi sudah terbukti
+        // lewat uji nyata (TC_PROJECT_TERVERIFIKASI, mis. PROD).
         const settings = qs.data && typeof qs.data === "object" && !Array.isArray(qs.data) ? qs.data : {};
         const aktif = Object.keys(settings).filter((k) => {
           const s = settings[k];
           return s && s.isQalityEnabled === true && s.isPluginEnabled === true && /^\d+$/.test(String(s.projectId || ""));
-        }).sort();
-        const proj = aktif.includes(t.projectKey) ? settings[t.projectKey] : null;
+        });
+        const tambahan = Object.keys(TC_PROJECT_TERVERIFIKASI).filter((k) => !Object.prototype.hasOwnProperty.call(settings, k));
+        const eligible = [...aktif, ...tambahan].sort();
+        const proj = aktif.includes(t.projectKey) ? settings[t.projectKey]
+          : tambahan.includes(t.projectKey) ? { projectId: TC_PROJECT_TERVERIFIKASI[t.projectKey] } : null;
         if (!proj) {
           return { res: json({ error: "Project " + (t.projectKey || "?") + " belum aktif di QAlity untuk akunmu, jadi belum didukung. Project aktif: " +
-            (aktif.join(", ") || "—") + ".", projectKey: t.projectKey, eligibleProjects: aktif }, 400) };
+            (eligible.join(", ") || "—") + ".", projectKey: t.projectKey, eligibleProjects: eligible }, 400) };
         }
         const projectId = String(proj.projectId);
         if (t.projectId && projectId !== t.projectId) {
