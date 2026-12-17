@@ -15,6 +15,8 @@ const validateTestCases = vm.runInContext("validateTestCases", ctx);
 
 const TOKEN = "synthetic-qality-token-0123456789abcdef";
 const REVOKED = "synthetic-revoked-token-0123456789abcdef";
+const stableOf = (v) => Array.isArray(v) ? v.map(stableOf)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, stableOf(v[k])])) : v;
 const hash = async (text) => Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))).toString("hex");
 const users = {
   "code-a": { id: "user-a", name: "A", jira_site: "https://jira.test", jira_email: "a@example.invalid", jira_token: "synthetic-jira-a" },
@@ -164,6 +166,26 @@ try {
   assert.deepEqual(p2.testCase.testSteps, [{ step: "Send a GET request.", data: "", result: "1. Returns 200 OK.", position: 1 }]);
   assert.match(ok.body.previewHash, /^[0-9a-f]{64}$/);
   assert.match(p2.caseHash, /^[0-9a-f]{64}$/);
+
+  const callsOk = calls; calls = []; // panggilan preview di bawah tidak ikut cek read-only "ok"
+  // Expected berawalan "Step N:" → result step N (awalan dibuang, nomor per step);
+  // tanpa awalan / N di luar jumlah step / awalan tanpa isi → step terakhir, teks utuh.
+  const perStep = { title: "Verify scheduler falls back to IM3", preconditions: ["CSV file is absent."],
+    steps: ["Query baseline stock.", "Trigger the scheduler job.", "Query products and job logs."],
+    expected: ["Step 1: Baseline quantities are retrieved.", "step 2 - Job detects no CSV and falls back to IM3.",
+      "1. Step 3: Products are updated.", "Step 3: Job logs record start and end.", "Step 9: Out of range.", "Step 2:", "No prefix goes last."] };
+  const ps = await preview([perStep]);
+  assert.equal(ps.status, 200, JSON.stringify(ps.body));
+  assert.deepEqual(ps.body.plan[0].testCase.testSteps, [
+    { step: "Query baseline stock.", data: "Precondition:\n- CSV file is absent.", result: "1. Baseline quantities are retrieved.", position: 1 },
+    { step: "Trigger the scheduler job.", data: "", result: "1. Job detects no CSV and falls back to IM3.", position: 2 },
+    { step: "Query products and job logs.", data: "",
+      result: "1. Products are updated.\n2. Job logs record start and end.\n3. Step 9: Out of range.\n4. Step 2:\n5. No prefix goes last.", position: 3 },
+  ], "expected per step lewat awalan Step N");
+  // case_hash tetap v1 dan tidak ikut mapping, supaya riwayat D1 tetap cocok.
+  assert.equal(ps.body.plan[0].caseHash, await hash(JSON.stringify(stableOf({ v: 1, issueKey: "CD-1234", case: {
+    title: perStep.title, preconditions: perStep.preconditions, steps: perStep.steps, expected: perStep.expected } }))));
+  calls = callsOk;
   // Read-only: dua GET saja (tiket + settings), tanpa description, token di header QAlity.
   assert.deepEqual(calls.map((c) => c.method + " " + c.host + c.path).sort(),
     ["GET apps-qalityplus.soldevelo.com/api/qalitySettings", "GET jira.test/rest/api/3/issue/CD-1234"]);

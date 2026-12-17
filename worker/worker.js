@@ -597,27 +597,48 @@ function validasiTestCases(raw) {
   return res;
 }
 
+// Expected berawalan "Step N:" (boleh didahului nomor list, mis. "1. Step 2 -")
+// milik step N. Sama dengan TC_AWALAN_STEP di assets/js/testcases.js.
+const TC_AWALAN_STEP = /^(?:\d+[.)]\s*)?step\s*(\d{1,2})\s*[:.)\-–—]\s*/i;
+
+// Expected → { indeks step, teks tanpa awalan }. Tanpa awalan, N di luar
+// 1..n, atau teks kosong setelah awalan → step terakhir, teks utuh.
+function stepExpected(teks, n) {
+  const m = String(teks).match(TC_AWALAN_STEP);
+  const k = m ? Number(m[1]) : 0;
+  const sisa = m ? String(teks).slice(m[0].length).trim() : "";
+  return k >= 1 && k <= n && sisa ? { i: k - 1, teks: sisa } : { i: n - 1, teks };
+}
+
 // Satu case → TestCaseImportBean QAlity (plan §4): precondition di data step 1,
-// expected bernomor di result step terakhir. position 1-based: uji nyata
-// 20 Okt (CD-5964, 3 step) → tersimpan 0..N-1 dengan urutan dan isi sama persis.
+// expected bernomor di result step-nya (awalan "Step N:"), sisanya di step
+// terakhir; nomor dihitung per step. position 1-based: uji nyata 20 Okt
+// (CD-5964, 3 step) → tersimpan 0..N-1 dengan urutan dan isi sama persis.
 function petaQality(c) {
   const n = c.steps.length;
+  const perStep = c.steps.map(() => []);
+  for (const e of c.expected) {
+    const x = stepExpected(e, n);
+    perStep[x.i].push(x.teks);
+  }
   return {
     name: c.title,
     testSteps: c.steps.map((step, i) => ({
       step,
       data: i === 0 && c.preconditions.length ? "Precondition:\n" + c.preconditions.map((p) => "- " + p).join("\n") : "",
-      result: i === n - 1 ? c.expected.map((e, j) => (j + 1) + ". " + e).join("\n") : "",
+      result: perStep[i].map((e, j) => (j + 1) + ". " + e).join("\n"),
       position: i + 1,
     })),
     properties: {},
   };
 }
 
-// case_hash = identitas idempotency satu case per tiket; previewHash = isi
-// batch yang sudah dilihat Zack di dry run (push Fase 3 wajib sama persis).
+// case_hash = identitas idempotency satu case per tiket (JANGAN diubah: riwayat
+// D1 memakainya untuk mendeteksi duplikat). previewHash = isi batch yang sudah
+// dilihat Zack di dry run (push wajib sama persis); v2 sejak expected per step,
+// supaya Dry run dari Worker lama tidak bisa di-Push dengan mapping baru.
 const tcCaseHash = (issueKey, c) => sha256hex(JSON.stringify(wrappedStable({ v: 1, issueKey, case: c })));
-const tcPreviewHash = (issueKey, cases) => sha256hex(JSON.stringify(wrappedStable({ v: 1, issueKey, cases })));
+const tcPreviewHash = (issueKey, cases) => sha256hex(JSON.stringify(wrappedStable({ v: 2, issueKey, cases })));
 
 // GET ke QAlity dengan token user. Body error QAlity tidak pernah diteruskan
 // (bisa memantulkan header); hanya status + pesan buatan Worker.

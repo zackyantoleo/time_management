@@ -284,6 +284,21 @@ Expected Results:
   assert.match(w1, /4 step/);
   assert.match(w1, /4 expected/);
   assert.deepEqual(v.cases[2].warnings, [], '"checkout" bukan kata validasi');
+  assert.match(w1, /tidak ada expected berawalan “Step N:”/, 'banyak step tanpa awalan → semua expected ke step terakhir');
+}
+
+// Awalan "Step N:" di expected (multi step): valid → tanpa warning; N di luar jumlah
+// step → warning; satu step → awalan tidak dicek.
+{
+  const v = validate([
+    { title: 'Verify Sync', preconditions: ['P.'], steps: ['Query.', 'Trigger job.'], expected: ['Step 1: Baseline read.', '1. step 2 - Job runs.'], ignored: [] },
+    { title: 'Verify Sync Fallback', preconditions: ['P.'], steps: ['Query.', 'Trigger job.'], expected: ['Step 1: Baseline read.', 'Step 5: Logs written.'], ignored: [] },
+    { title: 'Verify Single', preconditions: ['P.'], steps: ['Send request.'], expected: ['Step 3: Returns 200.'], ignored: [] },
+  ]);
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.cases[0].warnings, [], 'awalan valid, termasuk didahului nomor list');
+  assert.deepEqual(v.cases[1].warnings, ['Expected “Step 5:” menunjuk step yang tidak ada (hanya 2 step) — masuk ke step terakhir.']);
+  assert.deepEqual(v.cases[2].warnings, [], 'satu step: semua expected memang di step itu');
 }
 
 // Draft per task di localStorage catet.testcaseDrafts.v1 (tidak ikut /state).
