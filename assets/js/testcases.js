@@ -326,6 +326,9 @@ function parseTestCasesMarkdown(isi, out) {
 /* ---------- validasi ---------- */
 
 const TC_KATA_VALIDASI = /\b(verify|verifies|verified|verifying|check|checks|checked|checking|validate|validates|validated|validating|ensure|ensures|ensured|ensuring|pastikan|memastikan)\b/i;
+// Expected berawalan "Step N:" masuk ke result step N saat import (Worker
+// stepExpected); tanpa awalan → step terakhir. Sama dengan TC_AWALAN_STEP Worker.
+const TC_AWALAN_STEP = /^(?:\d+[.)]\s*)?step\s*(\d{1,2})\s*[:.)\-–—]\s*/i;
 const kunciJudulTestCase = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
 
 // Error memblokir case; warning hanya pengingat standar penulisan. `cases` =
@@ -364,6 +367,17 @@ function validateTestCases(cases) {
     });
     if (steps.length > 3) warnings.push("Ada " + steps.length + " step; standar: seminimal mungkin, utamakan satu.");
     if (expected.length > 3) warnings.push("Ada " + expected.length + " expected result; standar: maksimal 3 poin.");
+    if (steps.length > 1) {
+      let berawalan = 0;
+      expected.forEach((e) => {
+        const m = String(e).match(TC_AWALAN_STEP);
+        if (!m) return;
+        const k = Number(m[1]);
+        if (k >= 1 && k <= steps.length) berawalan++;
+        else warnings.push("Expected “" + m[0].trim() + "” menunjuk step yang tidak ada (hanya " + steps.length + " step) — masuk ke step terakhir.");
+      });
+      if (!berawalan && expected.length) warnings.push("Ada " + steps.length + " step, tapi tidak ada expected berawalan “Step N:” — semua expected masuk ke step terakhir di QAlity.");
+    }
     for (const nama of (c && Array.isArray(c.ignored)) ? c.ignored : []) {
       warnings.push("Bagian “" + nama + "” tidak dikenal dan diabaikan.");
     }
@@ -1248,7 +1262,7 @@ const TESTCASE_PROMPT = [
   "- title: the scenario only, starting with \"Verify\" or \"Validate\", unique within the ticket, under 150 characters. Do NOT include the ticket title or key: the importer prepends \"<ticket title> - \" automatically.",
   "- precondition: list of strings; [] when there is none. Conditions only, no actions.",
   "- test_steps: list of strings; actions only.",
-  "- expected_result: list of strings without numbering (the importer numbers them).",
+  "- expected_result: list of strings without numbering (the importer numbers them). When a test case has more than one step, start every expected result with \"Step N: \" (N = the step it belongs to, 1-based) so it is placed on that step in QAlity; results without this prefix go to the last step.",
   "- At most 20 test cases per ticket and 10 tickets per reply.",
   "- Strings and lists of strings only (no nested objects, no extra fields). Valid JSON: double quotes, no comments, no trailing commas.",
   "",

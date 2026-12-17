@@ -267,6 +267,7 @@ const sample = [tiket('ABC-101', 3), tiket('ABC-102', 5)];
   assert.match(prompt, /"GAP: <what is missing or wrong>"/);
   assert.match(prompt, /test_steps \(how to reproduce\)/);
   assert.match(prompt, /CATET lists them as Bug drafts/);
+  assert.match(prompt, /start every expected result with \\"Step N: \\"|start every expected result with "Step N: "/, 'aturan expected per step');
   assert.match(prompt, /## Tickets\n</);
 }
 
@@ -305,7 +306,7 @@ const sample = [tiket('ABC-101', 3), tiket('ABC-102', 5)];
   assert.doesNotMatch(jira, /jiraWorklogFilter/);
   assert.equal((jira.match(/jiraFilterMode = "inbox";\n  if \(typeof resetTestCaseBulk === "function"\) resetTestCaseBulk\(\);/g) || []).length, 2);
   assert.match(jira, /"catet\.testcaseBulkDraft\.v1", "catet\.bugDrafts\.v1",\n  \]\) localStorage\.removeItem/);
-  assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /const CACHE = "catet-v85";/);
+  assert.match(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'), /const CACHE = "catet-v86";/);
 }
 
 // GAP: dipisah dari test case saat Parse (tidak memblokir tiket), tiket yang
